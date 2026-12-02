@@ -36,7 +36,7 @@ export interface Device {
   /** Normalized channel thickness (0..1) at `position` along the channel (0 = source, 1 = drain),
    *  relative to the device's full operating envelope: grows continuously with Vgs. */
   channelThickness(position: number, Vgs: number, Vds: number): number;
-  /** Normalized channel length (0..1): 1 in ohmic, VdsSat/Vds in saturation, 0 in cutoff. */
+  /** Normalized channel length (0..1): 1 whenever the device is on, 0 in cutoff. */
   channelLength(Vgs: number, Vds: number): number;
   /** The parameters this device was created from (frozen copy). */
   readonly params: MOSFETParams;
@@ -115,16 +115,11 @@ export function createDevice(params: MOSFETParams): Device {
       return 0;
     }
 
-    const vdsSat = Vgs - p.Vth;
-
-    // In ohmic region, channel extends full length (normalized to 1.0)
-    if (Vds < vdsSat) {
-      return 1.0;
-    } else {
-      // In saturation, channel length is reduced as pinch-off occurs
-      // The pinch point is at position where V_channel = vdsSat
-      return vdsSat / Vds;
-    }
+    // The channel always spans the full source-drain distance. In saturation
+    // the depleted end sits AT the drain: the drawn wedge is pinned there and
+    // only its taper (the lower slope) changes — there is no pinch point that
+    // travels toward the source.
+    return 1.0;
   }
 
   return { Id, VdsSat, region, channelThickness, channelLength, params: p };

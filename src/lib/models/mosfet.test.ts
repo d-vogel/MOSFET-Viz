@@ -86,9 +86,14 @@ test('channel thickness in ohmic: tapers but stays open at the drain', () => {
   ok(Math.abs(t - 1.0 / 4.5) < 1e-12); // (2.5 - 1.0 - 0.5) / (5.0 - 0.5)
 });
 
-test('channel length: full in ohmic, VdsSat/Vds in saturation, 0 in cutoff', () => {
+test('channel length: full span whenever the device is on, 0 in cutoff', () => {
   strictEqual(device.channelLength(2.5, 1.0), 1.0);
-  strictEqual(device.channelLength(2.5, 3.0), 2 / 3);
+  // REGRESSION (user report): in saturation the length used to shrink to
+  // VdsSat/Vds, dragging the drawn pinch point toward the source. Past
+  // pinch-off the depleted region sits AT the drain — the polygon must stay
+  // pinned there; only the lower edge's slope changes.
+  strictEqual(device.channelLength(2.5, 3.0), 1.0);
+  strictEqual(device.channelLength(2.5, 5.0), 1.0);
   strictEqual(device.channelLength(0.4, 3.0), 0);
 });
 
