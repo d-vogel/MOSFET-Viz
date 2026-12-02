@@ -27,12 +27,11 @@
     const sourceHeight = sourceThickness * maxChannelHeight;
     const drainHeight = drainThickness * maxChannelHeight;
     
-    // Get normalized channel length (0-1)
-    const normalizedLength = device.channelLength(op.vgs, op.vds);
-    
-    // Convert to pixel position
-    const effectiveChannelLength = normalizedLength * channelLength;
-    const channelEndX = sourceX + effectiveChannelLength;
+    // The channel always spans the full source-drain distance. In saturation
+    // the depleted end sits AT the drain (drainHeight = 0), so the wedge is
+    // pinned there and only the lower edge's slope changes — no pinch point
+    // travels toward the source.
+    const channelEndX = drainX;
     
     // Four corners of the channel polygon:
     // 1. Top-left (source side, top)

@@ -10,7 +10,6 @@ test('cutoff: below threshold there is no current, no channel, no saturation vol
   strictEqual(device.Id(0.4, 3.0), 0);
   strictEqual(device.region(0.4, 3.0), 'cutoff');
   strictEqual(device.channelThickness(0.5, 0.4, 3.0), 0);
-  strictEqual(device.channelLength(0.4, 3.0), 0);
   strictEqual(device.VdsSat(0.4), 0); // clamped, never negative
 });
 
@@ -86,15 +85,18 @@ test('channel thickness in ohmic: tapers but stays open at the drain', () => {
   ok(Math.abs(t - 1.0 / 4.5) < 1e-12); // (2.5 - 1.0 - 0.5) / (5.0 - 0.5)
 });
 
-test('channel length: full span whenever the device is on, 0 in cutoff', () => {
-  strictEqual(device.channelLength(2.5, 1.0), 1.0);
-  // REGRESSION (user report): in saturation the length used to shrink to
-  // VdsSat/Vds, dragging the drawn pinch point toward the source. Past
-  // pinch-off the depleted region sits AT the drain — the polygon must stay
-  // pinned there; only the lower edge's slope changes.
-  strictEqual(device.channelLength(2.5, 3.0), 1.0);
-  strictEqual(device.channelLength(2.5, 5.0), 1.0);
-  strictEqual(device.channelLength(0.4, 3.0), 0);
+test('saturation: the wedge is pinned at the drain — only the lower slope changes', () => {
+  // REGRESSION (user report): the model used to shrink channel length
+  // (VdsSat/Vds) in saturation, dragging the drawn polygon's right edge
+  // toward the source as Vds grew. Physically the depleted end sits AT the
+  // drain: the wedge stays pinned there and only its taper changes. The
+  // channel-length concept was deleted (deletion test — it had become a
+  // constant); the span is now structural in the drawing, and the taper is
+  // fully described by the thickness at the two ends:
+  strictEqual(device.channelThickness(1, 2.5, 3.0), 0); // drain end: just pinched off
+  strictEqual(device.channelThickness(1, 2.5, 5.0), 0); // stays pinned, never recedes
+  ok(Math.abs(device.channelThickness(0, 2.5, 3.0) - 2.0 / 4.5) < 1e-12);
+  ok(Math.abs(device.channelThickness(0, 2.5, 5.0) - 2.0 / 4.5) < 1e-12); // source end: Vds-independent in saturation
 });
 
 test('a device built with different params shifts its own thresholds', () => {
