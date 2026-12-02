@@ -36,6 +36,11 @@ export interface Device {
   /** Normalized channel thickness (0..1) at `position` along the channel (0 = source, 1 = drain),
    *  relative to the device's full operating envelope: grows continuously with Vgs. */
   channelThickness(position: number, Vgs: number, Vds: number): number;
+  /** Normalized position (0..1) along the channel where its thickness reaches zero:
+   *  1 in ohmic (the channel is still open at the drain), VdsSat/Vds in saturation —
+   *  the pinch-off point starts at the drain and moves toward the source as Vds
+   *  grows — and 0 in cutoff. */
+  pinchOffPosition(Vgs: number, Vds: number): number;
   /** The parameters this device was created from (frozen copy). */
   readonly params: MOSFETParams;
 }
@@ -97,16 +102,32 @@ export function createDevice(params: MOSFETParams): Device {
       return 0;
     }
 
-    const vdsSat = Vgs - p.Vth;
-    const V_channel = position * Math.min(Vds, vdsSat);
-    const Vgc = Vgs - V_channel;
-
-    // Depth is proportional to the local overdrive (Vgc - Vth), normalized by
-    // the FIXED envelope (V_MAX - Vth) — never by the local overdrive itself,
-    // which would cancel the Vgs-dependence at the source (constant max depth
-    // above threshold, NaN at it) and make the drawn channel jump 0 -> full.
+    // Channel voltage grows linearly along the channel (0 at the source,
+    // Vds at the drain). Depth is proportional to the local overdrive
+    // (Vgc - Vth), normalized by the FIXED envelope (V_MAX - Vth) — never by
+    // the local overdrive itself, which would cancel the Vgs-dependence at
+    // the source and make the drawn channel jump 0 -> full (earlier bug).
+    // Past pinch-off the local overdrive goes negative — the depleted zone —
+    // clamped to zero thickness, so the taper reaches zero exactly where the
+    // channel voltage reaches VdsSat.
+    const Vgc = Vgs - position * Vds;
     return Math.max(0, (Vgc - p.Vth) / (V_MAX - p.Vth));
   }
 
-  return { Id, VdsSat, region, channelThickness, params: p };
+  function pinchOffPosition(Vgs: number, Vds: number): number {
+    if (isOff(Vgs)) {
+      return 0;
+    }
+
+    const vdsSat = Vgs - p.Vth;
+    if (vdsSat === 0) {
+      return 0; // at threshold there is no channel at all
+    }
+
+    // Where the linear channel voltage reaches VdsSat: the drain (1) in
+    // ohmic, gliding toward the source (vdsSat/Vds < 1) in saturation.
+    return Math.min(1, vdsSat / Vds);
+  }
+
+  return { Id, VdsSat, region, channelThickness, pinchOffPosition, params: p };
 }

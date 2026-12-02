@@ -76,7 +76,7 @@ test('channel thickness: grows continuously with Vgs, tapers to 0 at pinch-off',
     ok(t <= prev + 1e-12, `thickness must not grow toward the drain (${t} after ${prev})`);
     prev = t;
   }
-  strictEqual(device.channelThickness(1, 2.5, 5.0), 0); // pinch-off point
+  strictEqual(device.channelThickness(1, 2.5, 5.0), 0); // drain end: depleted zone past the pinch-off point
 });
 
 test('channel thickness in ohmic: tapers but stays open at the drain', () => {
@@ -85,18 +85,23 @@ test('channel thickness in ohmic: tapers but stays open at the drain', () => {
   ok(Math.abs(t - 1.0 / 4.5) < 1e-12); // (2.5 - 1.0 - 0.5) / (5.0 - 0.5)
 });
 
-test('saturation: the wedge is pinned at the drain — only the lower slope changes', () => {
-  // REGRESSION (user report): the model used to shrink channel length
-  // (VdsSat/Vds) in saturation, dragging the drawn polygon's right edge
-  // toward the source as Vds grew. Physically the depleted end sits AT the
-  // drain: the wedge stays pinned there and only its taper changes. The
-  // channel-length concept was deleted (deletion test — it had become a
-  // constant); the span is now structural in the drawing, and the taper is
-  // fully described by the thickness at the two ends:
-  strictEqual(device.channelThickness(1, 2.5, 3.0), 0); // drain end: just pinched off
-  strictEqual(device.channelThickness(1, 2.5, 5.0), 0); // stays pinned, never recedes
-  ok(Math.abs(device.channelThickness(0, 2.5, 3.0) - 2.0 / 4.5) < 1e-12);
-  ok(Math.abs(device.channelThickness(0, 2.5, 5.0) - 2.0 / 4.5) < 1e-12); // source end: Vds-independent in saturation
+test('saturation: the taper reaches zero exactly at the pinch-off point', () => {
+  // REGRESSION (user report): in saturation the pinch-off point must sit
+  // where the channel voltage reaches VdsSat — at the drain when
+  // Vds = VdsSat, gliding toward the source as Vds grows (textbook picture).
+  // Vgs = 2.5, Vds = 5: VdsSat = 2, so the pinch-off sits at 2/5 = 0.4 of
+  // the channel and everything past it is depleted.
+  ok(Math.abs(device.channelThickness(0.2, 2.5, 5.0) - 1.0 / 4.5) < 1e-12);
+  strictEqual(device.channelThickness(0.4, 2.5, 5.0), 0);
+  strictEqual(device.channelThickness(0.8, 2.5, 5.0), 0); // depleted zone
+});
+
+test('pinch-off position: at the drain in ohmic, moves toward the source in saturation', () => {
+  strictEqual(device.pinchOffPosition(2.5, 1.0), 1); // ohmic: channel open at the drain
+  strictEqual(device.pinchOffPosition(2.5, 2.0), 1); // at VdsSat: pinches at the drain
+  ok(Math.abs(device.pinchOffPosition(2.5, 4.0) - 0.5) < 1e-12); // VdsSat/Vds = 2/4
+  ok(Math.abs(device.pinchOffPosition(2.5, 5.0) - 0.4) < 1e-12); // 2/5: toward the source
+  strictEqual(device.pinchOffPosition(0.4, 3.0), 0); // cutoff: no channel
 });
 
 test('a device built with different params shifts its own thresholds', () => {

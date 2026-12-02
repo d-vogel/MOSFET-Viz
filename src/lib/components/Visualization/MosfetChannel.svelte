@@ -27,11 +27,12 @@
     const sourceHeight = sourceThickness * maxChannelHeight;
     const drainHeight = drainThickness * maxChannelHeight;
     
-    // The channel always spans the full source-drain distance. In saturation
-    // the depleted end sits AT the drain (drainHeight = 0), so the wedge is
-    // pinned there and only the lower edge's slope changes — no pinch point
-    // travels toward the source.
-    const channelEndX = drainX;
+    // The channel spans from the source to the pinch-off point. In ohmic the
+    // pinch-off lies at the drain, so the polygon reaches the drain as a
+    // trapezoid and the lower edge's slope carries the operating point. In
+    // saturation the pinch-off point starts at the drain and glides toward
+    // the source as Vds grows; the region past it is depleted.
+    const channelEndX = sourceX + device.pinchOffPosition(op.vgs, op.vds) * channelLength;
     
     // Four corners of the channel polygon:
     // 1. Top-left (source side, top)
@@ -71,7 +72,8 @@
   <!-- Substrate -->
   <rect x="50" y={channelY} width={channelLength} height={sourcedrainHeight} fill="var(--substrate-color)" opacity="0.3" />
   
-  <!-- Channel: rectangle in ohmic region, triangle in saturation -->
+  <!-- Channel: trapezoid in ohmic (lower slope steepens with Vds),
+       triangle in saturation with the apex gliding from drain toward source -->
   <path d={channelPath} fill="var(--channel-color)" stroke="var(--channel-stroke)" stroke-width="1.5" 
         style="transition: d 0.3s ease" />
   
