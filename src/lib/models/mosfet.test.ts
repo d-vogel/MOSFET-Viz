@@ -48,15 +48,34 @@ test('region boundary: just below VdsSat is ohmic, at or above is saturation', (
   strictEqual(device.region(2.5, sat + 1e-9), 'saturation');
 });
 
-test('channel thickness: 1 at the source, tapering to 0 at pinch-off in saturation', () => {
-  strictEqual(device.channelThickness(0, 2.5, 5.0), 1); // Vds >= VdsSat
-  strictEqual(device.channelThickness(0, 2.5, 2.0), 1); // exactly at VdsSat
+test('channel thickness: grows continuously with Vgs, tapers to 0 at pinch-off', () => {
+  // Source-side depth is proportional to the local overdrive, normalized by a
+  // FIXED reference: the device's operating envelope (V_MAX - Vth = 4.5 V).
+  // 0 at threshold, 1 at the envelope top.
+  strictEqual(device.channelThickness(0, 0.5, 3.0), 0); // at threshold: just vanished
+  ok(Math.abs(device.channelThickness(0, 0.6, 3.0) - 0.1 / 4.5) < 1e-12);
+  ok(Math.abs(device.channelThickness(0, 2.5, 3.0) - 2.0 / 4.5) < 1e-12);
+  strictEqual(device.channelThickness(0, 5.0, 3.0), 1); // full envelope: max depth
 
-  let previous = device.channelThickness(0, 2.5, 5.0);
+  // REGRESSION (user report): depth used to jump 0 -> max at the threshold,
+  // because thickness was normalized by the LOCAL overdrive (Vgs - Vth), which
+  // made the source-side value exactly 1 for every Vgs above threshold (and
+  // NaN at exactly Vgs = Vth). Depth must vary continuously with Vgs instead.
+  let previous = 0;
+  for (let vgs = 0.55; vgs <= 5.001; vgs += 0.15) {
+    const t = device.channelThickness(0, vgs, 3.0);
+    ok(t > previous, `source depth must grow continuously with Vgs (${t} after ${previous} at Vgs ${vgs.toFixed(2)})`);
+    ok(t > 0 && t <= 1, `depth must stay in (0, 1] on the envelope (${t} at Vgs ${vgs.toFixed(2)})`);
+    previous = t;
+  }
+
+  // Taper along the channel in saturation: non-increasing toward the drain,
+  // reaching 0 at the pinch-off point.
+  let prev = device.channelThickness(0, 2.5, 5.0);
   for (let i = 1; i <= 10; i++) {
     const t = device.channelThickness(i / 10, 2.5, 5.0);
-    ok(t <= previous + 1e-12, `thickness must not grow toward the drain (${t} after ${previous})`);
-    previous = t;
+    ok(t <= prev + 1e-12, `thickness must not grow toward the drain (${t} after ${prev})`);
+    prev = t;
   }
   strictEqual(device.channelThickness(1, 2.5, 5.0), 0); // pinch-off point
 });
@@ -64,7 +83,7 @@ test('channel thickness: 1 at the source, tapering to 0 at pinch-off in saturati
 test('channel thickness in ohmic: tapers but stays open at the drain', () => {
   const t = device.channelThickness(1, 2.5, 1.0); // Vds < VdsSat
   ok(t > 0 && t < 1);
-  ok(Math.abs(t - 0.5) < 1e-12); // (2.5 - 1.0 - 0.5) / 2.0
+  ok(Math.abs(t - 1.0 / 4.5) < 1e-12); // (2.5 - 1.0 - 0.5) / (5.0 - 0.5)
 });
 
 test('channel length: full in ohmic, VdsSat/Vds in saturation, 0 in cutoff', () => {

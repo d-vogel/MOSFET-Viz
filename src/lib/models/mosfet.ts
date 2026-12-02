@@ -33,7 +33,8 @@ export interface Device {
   VdsSat(Vgs: number): number;
   /** Operating region at (Vgs, Vds). */
   region(Vgs: number, Vds: number): Region;
-  /** Normalized channel thickness (0..1) at `position` along the channel (0 = source, 1 = drain). */
+  /** Normalized channel thickness (0..1) at `position` along the channel (0 = source, 1 = drain),
+   *  relative to the device's full operating envelope: grows continuously with Vgs. */
   channelThickness(position: number, Vgs: number, Vds: number): number;
   /** Normalized channel length (0..1): 1 in ohmic, VdsSat/Vds in saturation, 0 in cutoff. */
   channelLength(Vgs: number, Vds: number): number;
@@ -47,6 +48,12 @@ export const defaultParams: MOSFETParams = {
   K: 1.0,
   lambda: 0.02
 };
+
+/** Operating envelope of the device (V): controls and plots sweep 0..V_MAX.
+ *  Also the fixed reference for channel-geometry normalization, so drawn
+ *  channel depth varies continuously with Vgs instead of being scaled to
+ *  its own operating point. */
+export const V_MAX = 5;
 
 export function createDevice(params: MOSFETParams): Device {
   // Take a frozen copy: the device is immune to later changes of the caller's object.
@@ -96,7 +103,11 @@ export function createDevice(params: MOSFETParams): Device {
     const V_channel = position * Math.min(Vds, vdsSat);
     const Vgc = Vgs - V_channel;
 
-    return Math.max(0, (Vgc - p.Vth) / (Vgs - p.Vth));
+    // Depth is proportional to the local overdrive (Vgc - Vth), normalized by
+    // the FIXED envelope (V_MAX - Vth) — never by the local overdrive itself,
+    // which would cancel the Vgs-dependence at the source (constant max depth
+    // above threshold, NaN at it) and make the drawn channel jump 0 -> full.
+    return Math.max(0, (Vgc - p.Vth) / (V_MAX - p.Vth));
   }
 
   function channelLength(Vgs: number, Vds: number): number {
